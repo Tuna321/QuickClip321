@@ -47,6 +47,8 @@ pub struct Job {
     pub files: Vec<PathBuf>,
     #[serde(default)]
     pub resume_on_startup: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Request {
@@ -1123,6 +1125,7 @@ impl Engine {
             progress: 0.,
             message: "Queued".into(),
             files: vec![],
+            title: None,
             resume_on_startup: false,
         });
         persist(&self.file, &next)?;
@@ -1403,12 +1406,15 @@ impl Engine {
                 &j,
                 &settings,
                 &cancel,
-                |p, m| {
+                |p, m, title| {
                     let mut x = engine.inner.lock().unwrap();
                     if x.pause_requests.contains(&j.id) {
                         return;
                     }
                     if let Some(job) = x.state.jobs.iter_mut().find(|job| job.id == j.id) {
+                        if title.is_some() {
+                            job.title = title;
+                        }
                         job.progress = p;
                         job.message = m;
                     }
@@ -1963,24 +1969,28 @@ fn download(
     j: &Job,
     s: &Settings,
     cancel: &AtomicBool,
-    progress: impl FnMut(f64, String),
+    mut progress: impl FnMut(f64, String),
 ) -> Result<Vec<PathBuf>> {
-    download_recording(j, s, cancel, progress, |_| Ok(()))
+    download_recording(j, s, cancel, |p, m, _| progress(p, m), |_| Ok(()))
 }
 fn download_recording(
     j: &Job,
     s: &Settings,
     cancel: &AtomicBool,
-    mut progress: impl FnMut(f64, String),
+    mut progress: impl FnMut(f64, String, Option<String>),
     mut record: impl FnMut(PathBuf) -> Result<()>,
 ) -> Result<Vec<PathBuf>> {
     // Only explicitly requested short video clips use the experimental section path.
     // All ordinary downloads, audio, playlists and sidecars retain the original path.
     if fast_section(j) && s.prefs.limit_kib_per_second == 0 {
-        progress(0., "Trying fast clip download".into());
+        progress(0., "Trying fast clip download".into(), None);
         match download_once(j, s, cancel, &mut progress, true, &mut record) {
             Err(e) if e.starts_with("Section unavailable: ") && !cancel.load(Ordering::SeqCst) => {
-                progress(0., "Source needs full download; trimming afterward".into());
+                progress(
+                    0.,
+                    "Source needs full download; trimming afterward".into(),
+                    None,
+                );
             }
             result => return result,
         }
@@ -1995,6 +2005,7 @@ fn download_recording(
                 progress(
                     0.,
                     format!("Connection interrupted. Retrying ({}/2)", attempt + 1),
+                    None,
                 );
                 for _ in 0..10 {
                     if cancel.load(Ordering::SeqCst) {
@@ -2052,6 +2063,7 @@ fn completed_duplicate_exact_match() {
         progress: 1.,
         message: "Done".into(),
         files: vec![file.clone()],
+        title: None,
         resume_on_startup: false,
     };
     assert!(completed_duplicate(&j, &r, &r.url));
@@ -2485,11 +2497,34 @@ fn subtitle_only_groups(
     }
     Ok(groups)
 }
+fn stream_title(encoded: &str) -> Option<String> {
+    let title: String = serde_json::from_str(encoded).ok()?;
+    let clean: String = title
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(200)
+        .collect();
+    let clean = clean.trim();
+    (!clean.is_empty() && clean != "NA").then(|| clean.to_owned())
+}
+
+#[test]
+fn title_is_bounded_and_single_line() {
+    assert_eq!(stream_title(r#""A|B\nC""#).as_deref(), Some("A|BC"));
+    assert_eq!(stream_title("null"), None);
+    assert_eq!(
+        stream_title(&format!(r#""{}""#, "x".repeat(250)))
+            .unwrap()
+            .len(),
+        200
+    );
+}
+
 fn download_once(
     j: &Job,
     s: &Settings,
     cancel: &AtomicBool,
-    mut progress: impl FnMut(f64, String),
+    mut progress: impl FnMut(f64, String, Option<String>),
     section: bool,
     mut record: impl FnMut(PathBuf) -> Result<()>,
 ) -> Result<Vec<PathBuf>> {
@@ -2508,7 +2543,7 @@ fn download_once(
         "--no-warnings",
         "--progress",
         "--progress-template",
-        "download:QC:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
+        "download:QC:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(info.title)j",
         "--progress-template",
         "postprocess:QC_POST:%(progress.status)s",
         "--windows-filenames",
@@ -2651,7 +2686,7 @@ fn download_once(
         }
         while let Ok(line) = rx.try_recv() {
             if let Some(value) = line.strip_prefix("QC:") {
-                let mut parts = value.split('|');
+                let mut parts = value.splitn(4, '|');
                 if let Ok(p) = parts
                     .next()
                     .unwrap_or("")
@@ -2667,10 +2702,11 @@ fn download_once(
                             parts.next().unwrap_or("unknown").trim(),
                             parts.next().unwrap_or("unknown").trim()
                         ),
+                        parts.next().and_then(stream_title),
                     );
                 }
             } else if line.starts_with("QC_POST:") {
-                progress(0.98, "Processing media".into());
+                progress(0.98, "Processing media".into(), None);
             }
         }
         match child.try_wait() {
@@ -2736,7 +2772,7 @@ fn download_once(
                 return Err("No matching subtitles found. Try another language or enable automatic subtitles.".into());
             }
             fs::create_dir_all(&target).map_err(err)?;
-            progress(0.99, "Saving subtitles".into());
+            progress(0.99, "Saving subtitles".into(), None);
             for (stem, sources) in groups {
                 publication_started = true;
                 publish_group(&stem, &sources, &target, cancel, |path| {
@@ -2783,7 +2819,7 @@ fn download_once(
                 vec![]
             };
             let ready = if j.preset == "editor" || section {
-                progress(0.98, "Verifying editor compatibility".into());
+                progress(0.98, "Verifying editor compatibility".into(), None);
                 ensure_editor(&path, &s.ffmpeg, &j.quality, cancel)?
             } else {
                 path.clone()
@@ -2807,7 +2843,7 @@ fn download_once(
                 fs::rename(&ready, &output).map_err(err)?;
                 output
             } else if j.options.clipping() {
-                progress(0.98, "Trimming clip".into());
+                progress(0.98, "Trimming clip".into(), None);
                 media_options::clip(&ready, &s.ffmpeg, &j.options, cancel)?
             } else {
                 ready
@@ -2819,7 +2855,7 @@ fn download_once(
             };
             ready_files.push((ready, destination, path, sidecars, archive_files));
         }
-        progress(0.99, "Saving media files".into());
+        progress(0.99, "Saving media files".into(), None);
         for (_, destination, _, _, _) in &ready_files {
             fs::create_dir_all(destination).map_err(|e| {
                 format!("Cannot create output folder {}: {e}", destination.display())
@@ -2941,6 +2977,7 @@ mod tests {
             progress: 0.,
             message: String::new(),
             files: vec![],
+            title: None,
             resume_on_startup: false,
         };
         let stage = Stage::open(&j).unwrap();
@@ -3452,6 +3489,7 @@ mod tests {
             progress: 0.,
             message: String::new(),
             files: vec![],
+            title: None,
             resume_on_startup: false,
         };
         let metadata = preview(&job.url, &settings.yt_dlp);
@@ -3552,6 +3590,7 @@ mod tests {
                     progress: 0.,
                     message: String::new(),
                     files: vec![],
+                    title: None,
                     resume_on_startup: false,
                 });
             }
@@ -3717,6 +3756,7 @@ fn crash_recovery_and_idle_update_gate() {
         progress: 0.2,
         message: "Downloading".into(),
         files: vec![],
+        title: None,
         resume_on_startup: false,
     };
     let valid = make(Status::Running);

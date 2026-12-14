@@ -128,6 +128,7 @@ fn remember_download(
 }
 #[cfg(windows)]
 mod native_notice;
+mod selection;
 fn show_shortcut_toast(app: &tauri::AppHandle, message: &str) {
     #[cfg(windows)]
     if let Some(w) = app.get_webview_window("main") {
@@ -147,7 +148,67 @@ fn show_shortcut_toast(app: &tauri::AppHandle, message: &str) {
         }
     }
 }
-fn run_shortcut(app: &tauri::AppHandle, action: &str) {
+#[cfg(windows)]
+fn dispatch_hotkey(app: &tauri::AppHandle, action: String) {
+    let handle = app.clone();
+    let testing = app
+        .state::<TestUntil>()
+        .0
+        .lock()
+        .unwrap()
+        .is_some_and(|until| std::time::Instant::now() < until);
+    if testing {
+        let _ = app.run_on_main_thread(move || {
+            show_shortcut_toast(
+                &handle,
+                if handle.state::<Engine>().settings_snapshot().prefs.language == "tr" {
+                    "Kısayol algılandı"
+                } else {
+                    "Shortcut recognized"
+                },
+            )
+        });
+        return;
+    }
+    if isolated_run() || !matches!(action.as_str(), "download" | "mp3" | "mp4") {
+        let _ = app.run_on_main_thread(move || run_shortcut(&handle, &action, None));
+        return;
+    }
+    let target = selection::Target::capture();
+    let sequence = clipboard_sequence();
+    std::thread::spawn(move || {
+        let result = target.read();
+        let main = handle.clone();
+        let _ = handle.run_on_main_thread(move || {
+            use selection::Selection;
+            let url = match result {
+                Selection::Url(url) => Some((url, None)),
+                Selection::Unavailable if sequence != 0 && clipboard_sequence() == sequence => {
+                    let text = main.clipboard().read_text().ok();
+                    text.filter(|_| clipboard_sequence() == sequence)
+                        .and_then(|v| quickclip_core::validate_url(v.trim()).ok())
+                        .map(|url| (url, Some(sequence)))
+                }
+                _ => None,
+            };
+            if let Some(url) = url {
+                run_shortcut(&main, &action, Some(url));
+            } else {
+                let tr = main.state::<Engine>().settings_snapshot().prefs.language == "tr";
+                show_shortcut_toast(
+                    &main,
+                    if tr {
+                        "Tek bir geçerli bağlantı seç veya kopyala"
+                    } else {
+                        "Select or copy one valid media link"
+                    },
+                );
+            }
+        });
+    });
+}
+
+fn run_shortcut(app: &tauri::AppHandle, action: &str, resolved: Option<(String, Option<u32>)>) {
     let engine = app.state::<Engine>();
     let s = engine.settings_snapshot();
     let tr = s.prefs.language == "tr";
@@ -201,17 +262,15 @@ fn run_shortcut(app: &tauri::AppHandle, action: &str) {
                 } else {
                     "Finish setup first"
                 }
-            } else if let Some(url) = if isolated_run() {
+            } else if let Some((url, seq)) = if isolated_run() {
                 // Only a loopback fixture is allowed; do not read the real clipboard.
                 std::env::var("QC_SHORTCUT_DOWNLOAD_FIXTURE")
                     .ok()
                     .filter(|v| v.starts_with("http://127.0.0.1:"))
                     .and_then(|v| quickclip_core::validate_url(v.trim()).ok())
+                    .map(|url| (url, None))
             } else {
-                app.clipboard()
-                    .read_text()
-                    .ok()
-                    .and_then(|v| quickclip_core::validate_url(v.trim()).ok())
+                resolved
             } {
                 let preset = match action {
                     "mp3" => "mp3".into(),
@@ -233,11 +292,6 @@ fn run_shortcut(app: &tauri::AppHandle, action: &str) {
                 } else {
                     s.prefs.smart_organizer
                 };
-                let seq = if isolated_run() {
-                    None
-                } else {
-                    matching_clipboard_sequence(app, &url)
-                };
                 let request = Request {
                     url: url.clone(),
                     preset,
@@ -251,7 +305,7 @@ fn run_shortcut(app: &tauri::AppHandle, action: &str) {
                     Ok(id) => {
                         consume_link(app, &url, seq, Some(id.clone()));
                         let running = engine
-                            .snapshot()
+                            .active_snapshot()
                             .jobs
                             .iter()
                             .any(|j| j.id == id && j.status == quickclip_core::Status::Running);
@@ -375,8 +429,7 @@ fn watch_hotkey(app: tauri::AppHandle) {
                                 );
                             }
                         }
-                        let handle = app.clone();
-                        let _ = app.run_on_main_thread(move || run_shortcut(&handle, &action));
+                        dispatch_hotkey(&app, action);
                     }
                 }
             }
@@ -1065,8 +1118,7 @@ fn preview_position(
     let mut p = window
         .app_handle()
         .state::<Engine>()
-        .snapshot()
-        .settings
+        .settings_snapshot()
         .prefs;
     p.popup_mode = mode;
     p.popup_x = x;
@@ -1078,8 +1130,7 @@ fn position_popup(window: &tauri::WebviewWindow, point: Option<(f64, f64)>) {
     let p = window
         .app_handle()
         .state::<Engine>()
-        .snapshot()
-        .settings
+        .settings_snapshot()
         .prefs;
     let _ = place_with(window, point, &p);
 }
@@ -1333,8 +1384,7 @@ fn show_popup(window: &tauri::WebviewWindow, point: Option<(f64, f64)>) {
         window,
         window
             .state::<Engine>()
-            .snapshot()
-            .settings
+            .settings_snapshot()
             .prefs
             .always_on_top,
     );
@@ -1358,6 +1408,20 @@ fn set_mode(
     } else {
         (600., 420.)
     };
+    let (w, h) = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .map_or((w, h), |monitor| {
+            let area = monitor
+                .work_area()
+                .size
+                .to_logical::<f64>(monitor.scale_factor());
+            (
+                f64::min(w, (area.width - 16.).max(500.)),
+                f64::min(h, (area.height - 16.).max(350.)),
+            )
+        });
     window
         .set_size(tauri::LogicalSize::new(w, h))
         .map_err(|e| e.to_string())?;
@@ -1365,8 +1429,7 @@ fn set_mode(
         &window,
         window
             .state::<Engine>()
-            .snapshot()
-            .settings
+            .settings_snapshot()
             .prefs
             .always_on_top,
     )?;
@@ -1658,8 +1721,7 @@ fn stage_for_channel(
     let result = (|| {
         if app
             .state::<Engine>()
-            .snapshot()
-            .settings
+            .settings_snapshot()
             .prefs
             .update_channel
             != channel
@@ -1684,8 +1746,7 @@ fn stage_for_channel(
         let staged = signed_update::stage(&target, channel)?;
         if app
             .state::<Engine>()
-            .snapshot()
-            .settings
+            .settings_snapshot()
             .prefs
             .update_channel
             != channel
@@ -2158,14 +2219,11 @@ fn main() {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = apply_topmost(
                     &w,
-                    app.state::<Engine>()
-                        .snapshot()
-                        .settings
-                        .prefs
+                    app.state::<Engine>().settings_snapshot().prefs
                         .always_on_top,
                 );
             }
-            if (needs_setup || recovered) && !isolated_run() {
+            if (needs_setup || recovered || std::env::args_os().any(|arg| arg == "--show")) && !isolated_run() {
                 if let Some(w) = app.get_webview_window("main") {
                     show_popup(&w, None);
                 }
@@ -2198,7 +2256,7 @@ fn main() {
                     .map_err(std::io::Error::other)?;
             }
             if isolated_run() && std::env::var_os("QC_SHORTCUT_DOWNLOAD_FIXTURE").is_some() {
-                run_shortcut(app.handle(), "download");
+                run_shortcut(app.handle(), "download", None);
             }
             if let Some(dir) = std::env::var_os("QC_V3_SMOKE_DIR") {
                 if let Some(w) = app.get_webview_window("main") {

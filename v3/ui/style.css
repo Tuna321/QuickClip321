@@ -59,3 +59,52 @@
 .version-label{font-size:11px;color:var(--muted);font-weight:600}.version-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:5px}
 #installedVersion{font-size:20px;overflow-wrap:anywhere}.channel-pill{border-radius:99px;padding:3px 9px;background:var(--active);color:var(--accent-text);font-weight:600;font-size:11px}
 .version-panel p,.release-panel p{margin:6px 0 0}.release-panel{border-color:var(--accent);display:grid;gap:6px}.release-panel strong{font-size:16px;overflow-wrap:anywhere}.release-panel button{justify-self:start}.update-check-row{flex-wrap:wrap}
+
+/* Tray surface and workspace */
+:root[data-theme="Dark"]{--bg:#16171b;--surface:#202126;--input:#101115;--border:#404249;--secondary:#282a30;--hover:#34373f;--text:#f5f5f7;--muted:#b8bbc5}
+body{font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+header{gap:12px;margin-bottom:14px}
+.brand{flex:1;align-self:stretch;cursor:move;user-select:none;font-size:17px;letter-spacing:-.025em;gap:5px}
+.brand>*{pointer-events:none}
+.brand img{width:28px;height:28px}
+#hideTray{width:34px;display:grid;place-items:center;padding:0}
+.head-actions button{height:32px;background:transparent;border-color:transparent;color:var(--muted)}
+.head-actions button:hover{background:var(--hover);color:var(--text)}
+#expand{border-color:var(--border)}
+input,select,textarea,.primary,.secondary,.small,.nav,.job,.config-row{border-radius:7px}
+.link-row .primary{padding-inline:18px}
+.link-row #url{font-size:14px}
+.preview{border:0;border-radius:8px;padding:9px 12px;color:var(--text);gap:12px}
+.play-icon{background:transparent;width:30px;color:var(--muted)}
+.preview-copy{min-width:0}
+#quickProgress{height:4px;margin-top:8px}
+#shortcutHint{display:flex;align-items:center;justify-content:center;gap:9px;margin:11px auto 0;padding:2px 6px;color:var(--muted);font-size:12px;background:none;border:none}
+#shortcutHint:hover{color:var(--text)}
+kbd{font:600 11px "Segoe UI",sans-serif;padding:2px 6px;border-radius:4px;border:1px solid var(--border);background:var(--surface)}
+.expanded #shortcutHint,.quick-controls:has(#setupHint:not([hidden]),#updateBanner:not([hidden]),#pendingLink:not([hidden])) #shortcutHint{display:none}
+.detail-page .quick-controls{display:none}
+.detail-page .workspace{margin-top:0;padding-top:16px}
+.workspace{grid-template-columns:155px minmax(0,1fr);gap:22px}
+.workspace nav{padding-right:10px;border-right:1px solid var(--border);overflow:auto;scrollbar-width:thin}
+.nav{padding-inline:11px;min-height:35px}
+.nav.active{box-shadow:inset 3px 0 var(--focus)}
+.workspace-content>h2{font-size:19px;letter-spacing:-.02em;margin:0 0 12px}
+.history-tools{margin:10px 4px 14px}
+.job-title{overflow-wrap:anywhere}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+@media(max-height:650px){
+ .expanded .shell{overflow:auto}
+ .expanded main{min-height:640px}
+ .detail-page main{min-height:100%}
+}
+@media(max-width:700px){
+ .workspace{grid-template-columns:118px minmax(0,1fr);gap:12px}
+ .workspace .columns,.workspace .columns.two{grid-template-columns:1fr}
+ .history-tools,.config-row,.job-top{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:no-preference){
+ .help-panel:not([hidden]),.page:not([hidden]){animation:reveal .14s ease-out}
+ button{transition:color .1s,border-color .1s}
+ progress::-webkit-progress-value{transition:width .18s ease-out}
+ @keyframes reveal{from{opacity:.55;transform:translateY(3px)}}
+}
