@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.0-beta.9 - 2026-12-14
+
+- Select a URL and press the download, MP3 or MP4 shortcut. Windows UI Automation reads only the focused selection during that gesture. Empty or unsupported selections fall back to an unchanged clipboard.
+- Drag the header and hide to the tray with the minimize button while downloads continue (#3, #5).
+- Search history by title, file, link or format. Queue and quick view show stream titles as they arrive from yt-dlp, without another metadata request (#5).
+- Give settings, queue and other tools the full workspace. Respect reduced motion, monitor work area and custom shortcuts.
+- Optional per-user installation from the ZIP adds Start menu search and Windows Installed apps registration (#4). The standalone EXE remains portable.
+
 ## 3.0.0-beta.8 - 2026-11-27
 
 - Rebuilt Updates: installed version and channel, exact available version, last check and up-to-date status.

@@ -57,6 +57,22 @@ try{
  }
  if(!$healthy){throw 'New version did not report healthy UI'}
  [IO.File]::WriteAllText($log,'Installed; previous EXE and settings backup retained.')
+ # Refresh optional per-user install metadata only for the registered target.
+ try {
+  $key='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\QuickClip321V3'
+  $dir=[IO.Path]::GetDirectoryName($target)
+  $meta=Join-Path $dir 'install.json'
+  if((Test-Path -LiteralPath $key) -and (Get-ItemProperty $key).InstallLocation -ieq $dir -and
+     (Test-Path -LiteralPath $meta -PathType Leaf) -and !((Get-Item -LiteralPath $meta).Attributes -band [IO.FileAttributes]::ReparsePoint)){
+   $record=Get-Content -LiteralPath $meta -Raw | ConvertFrom-Json
+   if($record.Product -ceq 'QuickClip321' -and $record.InstallPath -ieq $target -and $record.Sha256 -ieq (Get-FileHash -LiteralPath $backup).Hash){
+    $record.Version=$version
+    $record.Sha256=(Get-FileHash -LiteralPath $target).Hash.ToLowerInvariant()
+    $record | ConvertTo-Json | Set-Content -LiteralPath $meta -Encoding UTF8
+    Set-ItemProperty -LiteralPath $key -Name DisplayVersion -Value $version
+   }
+  }
+ } catch { [IO.File]::AppendAllText($log,' Repair the optional installation to refresh its registration.') }
 }catch{
  Remove-Item Env:QC_UPDATE_HEALTH_PATH,Env:QC_UPDATE_HEALTH_TOKEN,Env:QC_UPDATE_HEALTH_VERSION -ErrorAction SilentlyContinue
  $reason=$_.Exception.Message

@@ -46,3 +46,11 @@ Windows completion/failure notifications, startup toggle enabled by default, sav
 
 ## Beta 3 first-launch test
 Run python v3/first_run_test.py v3/desktop/target/release/quickclip321-v3.exe from the repository root with no normal instance running. The runner needs FFmpeg solely to create a synthetic media fixture. The EXE is launched twice with isolated state and a PATH containing no media tools. Real pinned HTTPS setup, first MP4 H.264/AAC download, restart and no-reinstall are checked. This is not a clean VM certification.
+
+## Beta 9 shortcuts and installation
+
+Select one complete HTTP or HTTPS link in the foreground app, then press Ctrl+Shift+D for the last format, Ctrl+Shift+3 for MP3 or Ctrl+Shift+4 for MP4. Custom bindings still apply. A www. address is normalized to HTTPS. Windows UI Automation reads the selection only on this gesture, with a short retry for Chromium. No copy keystroke or clipboard write is used. Protected fields, detected focus changes and invalid selections stop the action. Apps that expose no selection can use the unchanged clipboard. Copy the full URL if a browser hides its scheme. Use only media you have permission to download.
+
+The standalone EXE starts in the tray. For Start menu search and an Installed apps entry, extract the entire portable ZIP, exit QuickClip321, check the hash against the release and run Install-QuickClip321.ps1 in Windows PowerShell from the extracted folder. Then launch QuickClip321 from Start. No elevation is required. Uninstall after exiting the tray app. Settings, history, media and update backups are retained.
+
+Drag the header to move the window. The minus button hides it without stopping transfers. Use Advanced > History to search locally. Turn off Smart Organizer for a single destination or assign categories the same path. Advanced stays in the same window to preserve one queue and one draft. Native notifications keep titles private on shared screens.

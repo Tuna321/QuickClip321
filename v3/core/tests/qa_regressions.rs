@@ -32,6 +32,7 @@ fn job(s: &Settings, preset: &str, quality: &str, status: Status) -> Job {
         progress: 0.1,
         message: "Paused".into(),
         files: vec![],
+        title: None,
         resume_on_startup: false,
     }
 }
