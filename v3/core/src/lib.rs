@@ -1412,7 +1412,9 @@ impl Engine {
                         return;
                     }
                     if let Some(job) = x.state.jobs.iter_mut().find(|job| job.id == j.id) {
-                        if title.is_some() { job.title = title; }
+                        if title.is_some() {
+                            job.title = title;
+                        }
                         job.progress = p;
                         job.message = m;
                     }
@@ -1984,7 +1986,11 @@ fn download_recording(
         progress(0., "Trying fast clip download".into(), None);
         match download_once(j, s, cancel, &mut progress, true, &mut record) {
             Err(e) if e.starts_with("Section unavailable: ") && !cancel.load(Ordering::SeqCst) => {
-                progress(0., "Source needs full download; trimming afterward".into(), None);
+                progress(
+                    0.,
+                    "Source needs full download; trimming afterward".into(),
+                    None,
+                );
             }
             result => return result,
         }
@@ -2493,7 +2499,11 @@ fn subtitle_only_groups(
 }
 fn stream_title(encoded: &str) -> Option<String> {
     let title: String = serde_json::from_str(encoded).ok()?;
-    let clean: String = title.chars().filter(|c| !c.is_control()).take(200).collect();
+    let clean: String = title
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(200)
+        .collect();
     let clean = clean.trim();
     (!clean.is_empty() && clean != "NA").then(|| clean.to_owned())
 }
@@ -2502,7 +2512,12 @@ fn stream_title(encoded: &str) -> Option<String> {
 fn title_is_bounded_and_single_line() {
     assert_eq!(stream_title(r#""A|B\nC""#).as_deref(), Some("A|BC"));
     assert_eq!(stream_title("null"), None);
-    assert_eq!(stream_title(&format!(r#""{}""#, "x".repeat(250))).unwrap().len(), 200);
+    assert_eq!(
+        stream_title(&format!(r#""{}""#, "x".repeat(250)))
+            .unwrap()
+            .len(),
+        200
+    );
 }
 
 fn download_once(

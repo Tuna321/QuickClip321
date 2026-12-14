@@ -151,10 +151,23 @@ fn show_shortcut_toast(app: &tauri::AppHandle, message: &str) {
 #[cfg(windows)]
 fn dispatch_hotkey(app: &tauri::AppHandle, action: String) {
     let handle = app.clone();
-    let testing = app.state::<TestUntil>().0.lock().unwrap()
+    let testing = app
+        .state::<TestUntil>()
+        .0
+        .lock()
+        .unwrap()
         .is_some_and(|until| std::time::Instant::now() < until);
     if testing {
-        let _ = app.run_on_main_thread(move || show_shortcut_toast(&handle, if handle.state::<Engine>().settings_snapshot().prefs.language == "tr" {"Kısayol algılandı"} else {"Shortcut recognized"}));
+        let _ = app.run_on_main_thread(move || {
+            show_shortcut_toast(
+                &handle,
+                if handle.state::<Engine>().settings_snapshot().prefs.language == "tr" {
+                    "Kısayol algılandı"
+                } else {
+                    "Shortcut recognized"
+                },
+            )
+        });
         return;
     }
     if isolated_run() || !matches!(action.as_str(), "download" | "mp3" | "mp4") {
@@ -182,11 +195,14 @@ fn dispatch_hotkey(app: &tauri::AppHandle, action: String) {
                 run_shortcut(&main, &action, Some(url));
             } else {
                 let tr = main.state::<Engine>().settings_snapshot().prefs.language == "tr";
-                show_shortcut_toast(&main, if tr {
-                    "Tek bir geçerli bağlantı seç veya kopyala"
-                } else {
-                    "Select or copy one valid media link"
-                });
+                show_shortcut_toast(
+                    &main,
+                    if tr {
+                        "Tek bir geçerli bağlantı seç veya kopyala"
+                    } else {
+                        "Select or copy one valid media link"
+                    },
+                );
             }
         });
     });
@@ -1101,7 +1117,9 @@ fn preview_position(
 ) -> Result<(), String> {
     let mut p = window
         .app_handle()
-        .state::<Engine>().settings_snapshot().prefs;
+        .state::<Engine>()
+        .settings_snapshot()
+        .prefs;
     p.popup_mode = mode;
     p.popup_x = x;
     p.popup_y = y;
@@ -1111,7 +1129,9 @@ fn preview_position(
 fn position_popup(window: &tauri::WebviewWindow, point: Option<(f64, f64)>) {
     let p = window
         .app_handle()
-        .state::<Engine>().settings_snapshot().prefs;
+        .state::<Engine>()
+        .settings_snapshot()
+        .prefs;
     let _ = place_with(window, point, &p);
 }
 fn place_with(
@@ -1363,7 +1383,9 @@ fn show_popup(window: &tauri::WebviewWindow, point: Option<(f64, f64)>) {
     let _ = apply_topmost(
         window,
         window
-            .state::<Engine>().settings_snapshot().prefs
+            .state::<Engine>()
+            .settings_snapshot()
+            .prefs
             .always_on_top,
     );
     enforce_tray_style(window);
@@ -1386,17 +1408,29 @@ fn set_mode(
     } else {
         (600., 420.)
     };
-    let (w, h) = window.current_monitor().ok().flatten().map_or((w, h), |monitor| {
-        let area = monitor.work_area().size.to_logical::<f64>(monitor.scale_factor());
-        (f64::min(w, (area.width - 16.).max(500.)), f64::min(h, (area.height - 16.).max(350.)))
-    });
+    let (w, h) = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .map_or((w, h), |monitor| {
+            let area = monitor
+                .work_area()
+                .size
+                .to_logical::<f64>(monitor.scale_factor());
+            (
+                f64::min(w, (area.width - 16.).max(500.)),
+                f64::min(h, (area.height - 16.).max(350.)),
+            )
+        });
     window
         .set_size(tauri::LogicalSize::new(w, h))
         .map_err(|e| e.to_string())?;
     apply_topmost(
         &window,
         window
-            .state::<Engine>().settings_snapshot().prefs
+            .state::<Engine>()
+            .settings_snapshot()
+            .prefs
             .always_on_top,
     )?;
     position_popup(&window, None);
@@ -1686,7 +1720,9 @@ fn stage_for_channel(
     }
     let result = (|| {
         if app
-            .state::<Engine>().settings_snapshot().prefs
+            .state::<Engine>()
+            .settings_snapshot()
+            .prefs
             .update_channel
             != channel
         {
@@ -1709,7 +1745,9 @@ fn stage_for_channel(
         *r.notice.lock().unwrap() = "Downloading and verifying signed update".into();
         let staged = signed_update::stage(&target, channel)?;
         if app
-            .state::<Engine>().settings_snapshot().prefs
+            .state::<Engine>()
+            .settings_snapshot()
+            .prefs
             .update_channel
             != channel
         {

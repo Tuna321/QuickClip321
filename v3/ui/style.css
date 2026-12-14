@@ -103,7 +103,7 @@ kbd{font:600 11px "Segoe UI",sans-serif;padding:2px 6px;border-radius:4px;border
  .history-tools,.config-row,.job-top{flex-wrap:wrap}
 }
 @media(prefers-reduced-motion:no-preference){
- .page:not([hidden]){animation:reveal .14s ease-out}
+ .help-panel:not([hidden]),.page:not([hidden]){animation:reveal .14s ease-out}
  button{transition:color .1s,border-color .1s}
  progress::-webkit-progress-value{transition:width .18s ease-out}
  @keyframes reveal{from{opacity:.55;transform:translateY(3px)}}
